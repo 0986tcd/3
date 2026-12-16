@@ -1,1 +1,54 @@
+name: Build TwoKeyIME APK
 
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Extract source archive
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/source"
+          unzip -q "$GITHUB_WORKSPACE/TwoKeyIME.zip" \
+            -d "$GITHUB_WORKSPACE/source"
+
+          PROJECT_DIR=$(find "$GITHUB_WORKSPACE/source" \
+            -name settings.gradle.kts -printf '%h\n' -quit)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "找不到 settings.gradle.kts"
+            find "$GITHUB_WORKSPACE/source" -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "找到專案目錄：$PROJECT_DIR"
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --stacktrace
+
+      - name: Find and upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwoKeyIME-debug
+          path: |
+            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
